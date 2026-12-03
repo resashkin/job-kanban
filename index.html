@@ -120,7 +120,7 @@ table.list tr.row:hover td{background:var(--hover);cursor:pointer}
 .side dt{color:var(--muted)}.side dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .side .box{border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:12px}
 .side .box h5{margin:0 0 8px;font-size:12px;color:var(--muted);text-transform:uppercase}
-.side input,.side textarea{font:inherit;width:100%;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel)}
+.side input{width:100%;padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--panel)}
 .tabs{display:flex;gap:4px;border-bottom:2px solid var(--border);margin-bottom:12px;align-items:center}
 .tabs button{border:0;background:none;padding:8px 12px;cursor:pointer;color:var(--muted);font-weight:600;border-bottom:2px solid transparent;margin-bottom:-2px}
 .tabs button.on{color:var(--brand);border-color:var(--brand)}
@@ -694,8 +694,7 @@ function card(j) {
     <div class="tags">${waveTag(j)}<span class="tag">тир ${esc(j.tier)}</span>
       ${j.company_type ? `<span class="tag">${esc(String(j.company_type).split(' ')[0])}</span>` : ''}
       ${j.applied_on ? `<span class="tag">отклик ${esc(j.applied_on)}</span>` : ''}
-      ${files ? `<span class="tag blue">📎 ${files}</span>` : ''}${kinds.has('cover letter') ? '<span class="tag blue">✉ письмо</span>' : ''}${kinds.has('reply') ? '<span class="tag blue">↩ ответ</span>' : ''}${j.talked ? `<span class="tag blue" title="Реальный разговор">🗣 ${esc(j.talked)}</span>` : ''}</div>
-    ${j.feedback ? `<div class="note" title="Фидбек">📝 ${esc(String(j.feedback).slice(0, 140))}</div>` : ''}
+      ${files ? `<span class="tag blue">📎 ${files}</span>` : ''}${kinds.has('cover letter') ? '<span class="tag blue">✉ письмо</span>' : ''}${kinds.has('reply') ? '<span class="tag blue">↩ ответ</span>' : ''}</div>
     ${last ? `<div class="note">💬 ${esc(lastText(last))}</div>` : ''}
     ${suggHtml(j)}
     <div class="actions">${statusSelect(j)}${safeUrl(j.apply_url) ? `<a href="${esc(j.apply_url)}" target="_blank" rel="noopener">Открыть ↗</a>` : ''}<span class="meta" style="margin-left:auto">${cs.length ? '💬 ' + cs.length : ''}</span></div>
@@ -740,12 +739,12 @@ function render() {
 function goalHtml() {
   const reached = j => TECH.includes(j.status) || history.some(h => h.id === j.id && h.event === 'status' && TECH.includes(h.details.split(' → ')[1]));
   const won = jobs.filter(reached), n = won.length, live = won.filter(j => TECH.includes(j.status)).length;
-  const sent = jobs.filter(j => j.status !== 'new').length, talks = jobs.filter(j => j.talked).length;
+  const sent = jobs.filter(j => j.status !== 'new').length, talks = jobs.filter(j => ['screen', 'interview', 'offer', 'rejected'].includes(j.status)).length;
   const pct = x => Math.min(100, x / GOAL * 100);
   return `<div class="goal${n >= GOAL ? ' done' : ''}" title="Считаются вакансии, дошедшие до технического интервью (или оффера), даже если потом был отказ">
     <b>🎯 ${n} / ${GOAL}</b><span>технических интервью${n >= GOAL ? ' — цель достигнута!' : ''}</span>
     <div class="gbar"><span style="width:${pct(live)}%"></span><span class="talk" style="width:${pct(n - live)}%"></span></div>
-    <span class="meta">${live} в процессе · ${n - live} отказ после интервью · ${talks} реальных разговоров · ${sent} откликов</span></div>`;
+    <span class="meta">${live} в процессе · ${n - live} отказ после интервью · ${talks} дошли до общения · ${sent} откликов</span></div>`;
 }
 function gate(html) {
   $('#main').innerHTML = `<div class="gate">${html}</div>`;
@@ -863,10 +862,6 @@ function drawerHtml() {
     </div><div class="side">
       <div class="box"><h5>Детали</h5><dl>${INFO.map(([k, n]) => `<dt>${n}</dt><dd>${esc(j[k]) || '<span class="muted">—</span>'}</dd>`).join('')}
         <dt>Ссылка на вакансию</dt><dd>${safeUrl(j.apply_url) ? `<a href="${esc(j.apply_url)}" target="_blank" rel="noopener">${esc(j.apply_url)}</a>` : '—'}</dd></dl></div>
-      <div class="box"><h5>Общение и фидбек</h5>
-        <label class="meta">Дата реального разговора (звонок, интервью)</label><input type="date" id="talkedIn" value="${esc(j.talked || '')}">
-        <label class="meta" style="display:block;margin-top:6px">Фидбек / причина отказа</label><textarea id="feedbackIn" rows="4">${esc(j.feedback || '')}</textarea>
-        <div class="bar"><button class="btn sm" id="talkSave">Сохранить</button><span class="meta" id="talkState"></span></div></div>
       <div class="box"><h5>Поиск почты</h5><input id="mailQ" value="${esc(j.mail_query || '')}" placeholder="${esc(mailQuery({ company: j.company }) || 'from:company.com')}">
         <div class="meta" style="margin-top:6px">Запрос Gmail для вкладки «Почта». Пусто = название компании. Письма до даты отклика не показываются.</div>
         <div class="bar"><button class="btn sm" id="mailQSave">Сохранить</button><span class="meta" id="mailQState"></span></div></div>
@@ -1001,10 +996,6 @@ document.addEventListener('click', e => {
   if (t.id === 'order') { newestFirst = !newestFirst; store.set('kb.newest', newestFirst ? '1' : '0'); $('#order').textContent = newestFirst ? 'Сначала новые ↓' : 'Сначала старые ↑'; return renderFeed(); }
   if (t.id === 'addBtn') return submitComment(byId(openId));
   if (t.id === 'cancelBtn') { $('#newText').value = ''; $('#newFile').value = ''; $('#addState').textContent = ''; return $('#composer').classList.add('idle'); }
-  if (t.id === 'talkSave') {
-    const j = byId(openId), talked = $('#talkedIn').value.trim(), feedback = $('#feedbackIn').value.trim(); $('#talkState').textContent = 'Сохраняю…';
-    return setFields(j, { talked: T(talked), feedback: T(feedback) }).then(() => { Object.assign(j, { talked, feedback }); $('#talkState').textContent = 'Сохранено'; render(); }).catch(err => { $('#talkState').textContent = 'Не сохранено: ' + err.message; });
-  }
   if (t.id === 'mailQSave') {
     const j = byId(openId), v = $('#mailQ').value.trim(); $('#mailQState').textContent = 'Сохраняю…';
     return setFields(j, { mail_query: T(v) }).then(() => { j.mail_query = v; $('#mailQState').textContent = 'Сохранено'; loadJobMail(); }).catch(err => { $('#mailQState').textContent = 'Не сохранено: ' + err.message; });

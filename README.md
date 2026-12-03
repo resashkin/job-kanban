@@ -8,7 +8,6 @@ The repository holds only code. The data stays in my private Google Sheet, Drive
   - Statuses: new, applied, screen, interview, offer, rejected (email), rejected, no reply.
   - `rejected (email)` is a rejection without any conversation. `rejected` is a rejection after a screen or interview.
   - The **Hide closed** chip hides rejected (email), rejected and no reply.
-- **Conversations and feedback:** the `talked` column holds the date of a real conversation (call or interview), and `feedback` holds the stage of a rejection and the reason. Both are edited in the job's details box; cards show 🗣 and 📝, and the goal bar counts real conversations.
 - **Activity:** comments, cover letters and company replies with attachments, plus status history. These live in the `comments` and `activity` sheets. Attachments go to the Drive folder "Job kanban — attachments".
 - **Mail (read-only):**
   - Each job has a Mail tab that finds Gmail messages by company name, or by the job's `mail_query` column, starting from the apply date.
