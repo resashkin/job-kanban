@@ -198,13 +198,15 @@ pre.body{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 inherit;backg
 // A client id is public by design; access still needs a Google sign-in by a test user of that project.
 const CLIENT_ID = '1005584940346-fufjen6hjrluaiko1uhgjhoo1g2e1hcv.apps.googleusercontent.com';
 const SCOPES = ['https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/gmail.readonly'];
-const STATUSES = ['new', 'applied', 'screen', 'interview', 'offer', 'rejected (email)', 'rejected', 'no reply'];
-const CLOSED = ['rejected (email)', 'rejected', 'no reply'];
+const STATUSES = ['new', 'applied', 'screen', 'interview', 'offer', 'rejected (email)', 'rejected (screen)', 'rejected', 'no reply'];
+const CLOSED = ['rejected (email)', 'rejected (screen)', 'rejected', 'no reply'];
+// The "hide" chip hides only outcomes I can't learn from; rejections after a conversation stay visible.
+const HIDDEN = ['rejected (email)', 'no reply'];
 const ACTIVE = ['applied', 'screen', 'interview', 'offer'];
 // Goal: technical interviews. A job counts once it reached "interview" (or "offer"), even if it was rejected later.
 const GOAL = 10, TECH = ['interview', 'offer'];
 const STATUS_LABEL = { 'new': 'Не откликался', 'applied': 'Откликнулся', 'screen': 'Скрининг', 'interview': 'Тех. интервью', 'offer': 'Оффер',
-  'rejected (email)': 'Отказ (письмо)', 'rejected': 'Отказ после общения', 'no reply': 'Нет ответа' };
+  'rejected (email)': 'Отказ (письмо)', 'rejected (screen)': 'Отказ после скрининга', 'rejected': 'Отказ после тех. интервью', 'no reply': 'Нет ответа' };
 const SL = s => STATUS_LABEL[s] || s;
 // Why a process with a real conversation failed: 'feedback' is what the company said (objective), 'my take' is my own reading (subjective).
 const KINDS = ['comment', 'cover letter', 'reply', 'feedback', 'my take'];
@@ -577,7 +579,7 @@ function suggestion(m) {
   if (!j || mailRows.has(m.id)) return null;
   const applied = parseDay(j.applied_on);
   if (applied && m.date < applied) return null;
-  if (m.kind === 'reject') return ['new', 'applied'].includes(j.status) ? 'rejected (email)' : ['screen', 'interview', 'offer'].includes(j.status) ? 'rejected' : null;
+  if (m.kind === 'reject') return ['new', 'applied'].includes(j.status) ? 'rejected (email)' : j.status === 'screen' ? 'rejected (screen)' : ['interview', 'offer'].includes(j.status) ? 'rejected' : null;
   if (m.kind === 'invite' && ['new', 'applied'].includes(j.status)) return 'screen';
   return null;
 }
@@ -625,7 +627,7 @@ async function acceptSuggestion(msgId) {
 // On open, rejections are applied without asking; invitations stay as suggestions (the classifier mistakes confirmations for them).
 async function autoApplyRejections() {
   const done = [];
-  for (const m of inbox.filter(x => ['rejected (email)', 'rejected'].includes(suggestion(x)))) {
+  for (const m of inbox.filter(x => ['rejected (email)', 'rejected (screen)', 'rejected'].includes(suggestion(x)))) {
     const j = byId(m.job_id), to = suggestion(m);
     try { await setStatus(j.id, to); await saveMailAsReply(m, j, 'auto'); done.push(`${j.company} → ${SL(to)}`); }
     catch (e) { if (e instanceof AuthError) break; console.warn('auto-apply failed', j.company, e); }
@@ -641,7 +643,7 @@ async function dismissMail(msgId) {
 
 // ---------- view state ----------
 let loaded = false, view = store.get('kb.view') || 'board', sortKey = 'tier', sortDir = 1;
-let hideClosed = store.get('kb.hideClosed') === '1', inboxF = store.get('kb.inboxF') || 'important';
+let hideClosed = store.get('kb.hideAuto') === '1', inboxF = store.get('kb.inboxF') || 'important';
 const saving = new Set();
 const byId = id => jobs.find(j => j.id === id);
 const filters = (() => { try { return JSON.parse(store.get('kb.filters')) || {}; } catch (e) { return {}; } })();
@@ -672,7 +674,7 @@ function visible(j) {
   if (F.fstatus === 'open' && j.status !== 'new') return false;
   if (F.fstatus === 'active' && !ACTIVE.includes(j.status)) return false;
   if (F.fstatus === 'closed' && !CLOSED.includes(j.status)) return false;
-  if (hideClosed && CLOSED.includes(j.status)) return false;
+  if (hideClosed && HIDDEN.includes(j.status)) return false;
   if (q && ![j.company, j.role, j.notes, j.location, j.id, ...commentsOf(j.id).map(c => c.text)].join(' ').toLowerCase().includes(q)) return false;
   return true;
 }
@@ -711,7 +713,7 @@ function toolbar(extra = '') {
     ${sel('region', [['', 'Любая локация'], ['remote', 'Удалённо'], ['japan', 'Япония'], ['belgrade', 'Белград / Сербия'], ['uk', 'UK / Лондон'], ['other', 'Другой офис']])}
     ${sel('fstatus', [['', 'Любой статус'], ['open', 'Ещё не откликался'], ['active', 'В процессе'], ['closed', 'Закрытые']])}
     <button class="chip${F.paid ? ' on' : ''}" data-chip="paid">С зарплатой</button>
-    <button class="chip${hideClosed ? ' on' : ''}" data-chip="hideClosed" title="Скрывает отказы и «нет ответа»">Скрыть закрытые</button>
+    <button class="chip${hideClosed ? ' on' : ''}" data-chip="hideClosed" title="Скрывает отказы письмом и «нет ответа»; отказы после общения остаются">Скрыть автоотказы</button>
     <button class="btn" id="resetF">Сбросить</button>${extra}
     <span class="count" id="count"></span></div>`;
 }
@@ -740,7 +742,7 @@ function render() {
 function goalHtml() {
   const reached = j => TECH.includes(j.status) || history.some(h => h.id === j.id && h.event === 'status' && TECH.includes(h.details.split(' → ')[1]));
   const won = jobs.filter(reached), n = won.length, live = won.filter(j => TECH.includes(j.status)).length;
-  const sent = jobs.filter(j => j.status !== 'new').length, talks = jobs.filter(j => ['screen', 'interview', 'offer', 'rejected'].includes(j.status)).length;
+  const sent = jobs.filter(j => j.status !== 'new').length, talks = jobs.filter(j => ['screen', 'interview', 'offer', 'rejected (screen)', 'rejected'].includes(j.status)).length;
   const pct = x => Math.min(100, x / GOAL * 100);
   return `<div class="goal${n >= GOAL ? ' done' : ''}" title="Считаются вакансии, дошедшие до технического интервью (или оффера), даже если потом был отказ">
     <b>🎯 ${n} / ${GOAL}</b><span>технических интервью${n >= GOAL ? ' — цель достигнута!' : ''}</span>
@@ -753,7 +755,7 @@ function gate(html) {
 }
 
 function boardHtml(list) {
-  const cols = hideClosed ? STATUSES.filter(s => !CLOSED.includes(s)) : STATUSES;
+  const cols = hideClosed ? STATUSES.filter(s => !HIDDEN.includes(s)) : STATUSES;
   return `<div class="board">${cols.map(s => {
     const l = list.filter(j => j.status === s);
     return `<div class="col" data-status="${s}"><h4><span>${SL(s)}</span><span>${l.length}</span></h4><div class="drop">${l.map(card).join('')}</div></div>`;
@@ -984,8 +986,8 @@ document.addEventListener('click', e => {
   if (t.id === 'signin') { $('#gateErr').textContent = ''; return signIn().then(() => { render(); return load(); }).catch(err => { const g = $('#gateErr'); if (g) g.textContent = err.message; }); }
   if (t.id === 'sheetSave') { const m = /\/d\/([\w-]{20,})/.exec($('#sheetUrl').value) || /^([\w-]{20,})$/.exec($('#sheetUrl').value.trim()); if (!m) return toast('Это не похоже на ссылку на Google Таблицу'); sheetId = m[1]; store.set('kb.sheet', sheetId); return render(); }
   const chip = t.closest('[data-chip]');
-  if (chip) { if (chip.dataset.chip === 'hideClosed') { hideClosed = !hideClosed; store.set('kb.hideClosed', hideClosed ? '1' : '0'); } else { F.paid = !F.paid; store.set('kb.filters', JSON.stringify(F)); } return render(); }
-  if (t.id === 'resetF') { Object.assign(F, { wave: 'active', tier: '', ctype: '', region: '', fstatus: '', paid: false }); hideClosed = false; store.set('kb.hideClosed', '0'); store.set('kb.filters', JSON.stringify(F)); $('#q').value = ''; return render(); }
+  if (chip) { if (chip.dataset.chip === 'hideClosed') { hideClosed = !hideClosed; store.set('kb.hideAuto', hideClosed ? '1' : '0'); } else { F.paid = !F.paid; store.set('kb.filters', JSON.stringify(F)); } return render(); }
+  if (t.id === 'resetF') { Object.assign(F, { wave: 'active', tier: '', ctype: '', region: '', fstatus: '', paid: false }); hideClosed = false; store.set('kb.hideAuto', '0'); store.set('kb.filters', JSON.stringify(F)); $('#q').value = ''; return render(); }
   const ib = t.closest('[data-inbox]'); if (ib) { inboxF = ib.dataset.inbox; store.set('kb.inboxF', inboxF); return render(); }
   if (t.id === 'rescan') { metaCache.clear(); return scanInbox(); }
   const th = t.closest('th[data-sort]');
