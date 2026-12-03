@@ -9,6 +9,7 @@ The repository holds only code. The data stays in my private Google Sheet, Drive
   - `rejected (email)` is a rejection without any conversation. `rejected` is a rejection after a screen or interview.
   - The **Hide closed** chip hides rejected (email), rejected and no reply.
 - **Activity:** comments, cover letters and company replies with attachments, plus status history. These live in the `comments` and `activity` sheets. Attachments go to the Drive folder "Job kanban — attachments".
+- **Why a process failed:** status `rejected` means a rejection after a real conversation. The reason goes into comments: kind *Фидбек компании* (`feedback`) for what the company said, kind *Моя оценка* (`my take`) for my own reading. Cards show 📝 and 🤔 tags.
 - **Mail (read-only):**
   - Each job has a Mail tab that finds Gmail messages by company name, or by the job's `mail_query` column, starting from the apply date.
   - The Inbox screen lists recent job mail, links each message to a job, and suggests a status change for rejections and invitations.
