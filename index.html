@@ -970,8 +970,16 @@ async function mailAction(btn) {
 }
 
 // When the hour-long token runs out the board stays on screen; the next click (a user gesture, so no popup blocker) renews it.
+// Google gives a browser-only page at most an hour per token, so a click in the last 20 minutes renews it early, in the background,
+// and an active session never hits the "expired" screen.
 let renewing = false;
+const RENEW_EARLY = 20 * 60000;
 document.addEventListener('click', e => {
+  if (token && loaded && !renewing && token.exp - Date.now() < RENEW_EARLY) {
+    renewing = true;
+    signIn().then(() => toast('Вход продлён ещё на час')).catch(err => console.warn('early renew failed', err)).finally(() => renewing = false);
+    return;
+  }
   if (token || !loaded || renewing || e.target.id === 'signin') return;
   e.preventDefault(); e.stopPropagation(); renewing = true;
   signIn().then(() => { toast('Вход продлён'); render(); refreshDrawer(); if (inboxState !== 'done') scanInbox(); })

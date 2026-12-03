@@ -23,7 +23,7 @@ The repository holds only code. The data stays in my private Google Sheet, Drive
   - `spreadsheets`
   - `drive.file` (only files this site created)
   - `gmail.readonly`
-- The access token stays in this browser's localStorage and expires after an hour. The sheet link is also stored there and is never put in the repository.
+- The access token stays in this browser's localStorage and expires after an hour. Google gives a browser-only page no longer token. A click in the token's last 20 minutes renews it in the background, so an active session doesn't expire; after an idle hour the next click renews it. The sheet link is also stored there and is never put in the repository.
 
 ## Deploy
 
